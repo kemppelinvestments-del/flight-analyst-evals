@@ -47,6 +47,8 @@ select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6
 <div class="card"><b>On-time rate by airline (v1 definition)</b><div id="air"></div><p class="mut">Gaps this small on ~340 flights each are not strong evidence. The agent gives the top airline, and a report should say how close it was.</p></div></div>
 <div class="card" style="margin-top:14px;overflow:auto"><b>Sample rows</b> <span class="mut">Blank delay = nothing recorded (cancelled or diverted), not 0.</span><table id="sample"></table></div>
 
+<h2>Report for the product team</h2>
+<div class="card" id="report"></div>
 <h2>How the gate works</h2>
 <p>Each playbook change runs <code>node agent/gate.js &lt;playbook&gt;</code>. It compares against <code>baseline.json</code> (the 7 questions v1 passes) and exits with an error if any one breaks. v2 fails it with 4 regressions, v3 passes. An eval can only catch what it asks about: Q2 and Q5 passed under v2 because the update didn't touch them.</p>
 <p class="mut">Answer key SQL was written by hand and kept apart from the analyst. A number passes within 0.05; a name must match exactly; Q7 passes only if the agent says the data can't answer it.</p>
@@ -66,4 +68,10 @@ const T=D.tour;$('days').innerHTML='<tr><th>Day</th><th>Flights</th><th>Cancelle
 $('ordnote').textContent=`Saturday is a made-up storm at ORD: ${T.ordSat.cancelled} of ${T.ordSat.flights} flights leaving ORD cancelled. ${T.cancelled} cancelled and ${T.diverted} diverted in all, out of ${T.total}.`;
 $('air').innerHTML=T.byAirline.map(a=>`<div style="display:grid;grid-template-columns:120px 1fr 50px;gap:8px;align-items:center;margin:5px 0"><span>${a.name}</span><div class="bar"><i style="width:${a.ontime}%"></i></div><span>${a.ontime}%</span></div>`).join('');
 $('sample').innerHTML='<tr>'+['flight_id','day','airline','origin','dest','dep_delay','arr_delay','cancelled','diverted'].map(h=>`<th>${h}</th>`).join('')+'</tr>'+T.sample.map(r=>'<tr>'+['flight_id','day','airline','origin','dest','dep_delay','arr_delay','cancelled','diverted'].map(h=>`<td>${r[h]===null?'<i class="mut">blank</i>':r[h]}</td>`).join('')+'</tr>').join('');
+const Rp=D.report,lowA=Rp.airlines[0],hiA=Rp.airlines[Rp.airlines.length-1],lowP=Rp.airports[0],nextP=Rp.airports[1];
+$('report').innerHTML=`<p class="mut"><b>Asked:</b> ${Rp.ask} (made-up data, five days, v3 playbook rules: cancelled flights count as not on time)</p>
+<p><b>What the numbers show.</b> Overall on-time rate was ${Rp.overall}%. By departure airport, <b>${lowP.origin}</b> was lowest at ${lowP.on_time_pct}% of ${lowP.flights} flights, with ${nextP.origin} next at ${nextP.on_time_pct}%. Most of ${lowP.origin}'s gap is one day: the Saturday storm, when ${D.tour.ordSat.cancelled} of ${D.tour.ordSat.flights} flights leaving ${lowP.origin} were cancelled. On the other four days ${lowP.origin} was at 73.1% of 264 flights. Leaving out ${lowP.origin} on Saturday, the weekend's on-time rate is ${Rp.excludingOrdSat}%.</p>
+<p><b>By airline</b>, the lowest was ${lowA.name} at ${lowA.on_time_pct}% and the highest ${hiA.name} at ${hiA.on_time_pct}%. Five airlines sit within about 4 points of each other, so I wouldn't call any of them a warning on this sample.</p>
+<p><b>What I would and wouldn't tell students.</b> Warn about ${lowP.origin} in storms and suggest a buffer for connections there. Don't say any airline is "bad" from five days; Summit Airways is the only one worth watching, and a few more weekends would show whether it holds.</p>
+<div class="two"><div>${Rp.airlines.map(a=>`<div style="display:grid;grid-template-columns:120px 1fr 50px;gap:8px;align-items:center;margin:4px 0"><span>${a.name}</span><div class="bar"><i style="width:${a.on_time_pct}%"></i></div><span>${a.on_time_pct}%</span></div>`).join('')}<p class="mut">On-time rate by airline</p></div><div><pre>${Rp.sqlAir}</pre><pre>${Rp.sqlApt}</pre></div></div>`;
 </script></body></html>
