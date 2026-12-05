@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight analyst evals: catching a regression</title>
+<style>
+:root{--ink:#1b2430;--mut:#5b6673;--bg:#f4f6f8;--card:#fff;--line:#dde3ea;--ok:#1f7a4d;--okbg:#e2f3ea;--bad:#b3261e;--badbg:#fbe4e2;--acc:#1d4f91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:26px 18px 60px}
+.eye{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);font-weight:700}
+h1{margin:4px 0 6px;font-size:30px}h2{margin:34px 0 8px;font-size:20px}
+p{margin:6px 0}.mut{color:var(--mut);font-size:13.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.runs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.score{font-size:34px;font-weight:800;line-height:1}.pass{color:var(--ok)}.fail{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+td.p{background:var(--okbg);color:#14532d}td.f{background:var(--badbg);color:#7f1d1d;font-weight:600}
+code,pre{font:12.5px ui-monospace,Menlo,Consolas,monospace}pre{background:#0f1720;color:#dbe6f2;padding:10px 12px;border-radius:8px;overflow:auto;margin:6px 0}
+select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.ctl{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0}.ctl label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+.bar{height:14px;background:#cfe0f5;border-radius:3px}.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.warn{background:#fff7e0;border:1px solid #f0d78a;border-radius:8px;padding:8px 12px;font-size:13.5px}
+@media(max-width:760px){.runs,.two{grid-template-columns:1fr}}
+</style></head><body><main>
+<div class="eye">Agent evals · scripted analyst · made-up data</div>
+<h1>A playbook "cleanup" broke 4 of 7 answers</h1>
+<p>My data analyst agent answers questions about a holiday weekend of flights. One edit to its playbook looked like good practice and still changed the numbers. The eval set caught it before anyone read a report.</p>
+<p class="warn"><b>Read this first.</b> The flights are <b>made up</b> by a seeded script (2,079 rows, six fictional airlines, eight real airport codes). They are not real airline data, and the on-time numbers are not real. The "analyst" is a scripted stand-in with no model and no API: it reads the rules block of a playbook file and writes SQL from it, then SQL runs in SQLite. I built this because the Handshake starter files need a login, so this is my own version.</p>
+
+<h2>Scoreboard: same 7 questions, three playbooks</h2>
+<div class="runs" id="runs"></div>
+<div class="card" style="margin-top:12px;overflow:auto"><table id="cmp"></table></div>
+
+<h2>What the update changed</h2>
+<div class="two"><div class="card"><b>v2 rules (the "cleanup")</b><pre id="v2rules"></pre><p class="mut">Both lines sound sensible. Leaving out cancelled flights makes a storm look milder. Filling a blank delay with 0 counts a cancelled flight as on time.</p></div>
+<div class="card"><b>What it did to answers</b><ul id="why" style="margin:6px 0 0 18px;padding:0"></ul></div></div>
+
+<h2>Try the readings yourself</h2>
+<p class="mut">These switches are the same three rules the playbooks set. The table recomputes all six answers from the data. Red = differs from the answer key.</p>
+<div class="ctl">
+<label>Rates divide by<select id="s_den"><option value="all">all scheduled flights (correct)</option><option value="completed">only flights that flew</option></select></label>
+<label>Blank delays are<select id="s_bl"><option value="skip">left out (correct)</option><option value="zero">filled in as 0</option></select></label>
+<label>"Delayed" means<select id="s_dl"><option value="arrival15">arrived 15+ min late (correct)</option><option value="departure>0">left even 1 min late</option></select></label></div>
+<div class="card" style="overflow:auto"><table id="grid"></table></div>
+
+<h2>The data, briefly</h2>
+<div class="two"><div class="card"><b>Flights per day</b><table id="days"></table><p class="mut" id="ordnote"></p></div>
+<div class="card"><b>On-time rate by airline (v1 definition)</b><div id="air"></div><p class="mut">Gaps this small on ~340 flights each are not strong evidence. The agent gives the top airline, and a report should say how close it was.</p></div></div>
+<div class="card" style="margin-top:14px;overflow:auto"><b>Sample rows</b> <span class="mut">Blank delay = nothing recorded (cancelled or diverted), not 0.</span><table id="sample"></table></div>
+
+<h2>How the gate works</h2>
+<p>Each playbook change runs <code>node agent/gate.js &lt;playbook&gt;</code>. It compares against <code>baseline.json</code> (the 7 questions v1 passes) and exits with an error if any one breaks. v2 fails it with 4 regressions, v3 passes. An eval can only catch what it asks about: Q2 and Q5 passed under v2 because the update didn't touch them.</p>
+<p class="mut">Answer key SQL was written by hand and kept apart from the analyst. A number passes within 0.05; a name must match exactly; Q7 passes only if the agent says the data can't answer it.</p>
+</main>
+<script src="data.js"></script>
+<script>
+const D=window.EVAL_DATA,$=id=>document.getElementById(id);
+const fmt=(v,q)=>typeof v==='number'?(q.unit==='%'?v+'%':q.unit===' min'?v+' min':v):String(v);
+$('runs').innerHTML=D.runs.map(r=>`<div class="card"><div class="mut">${r.label}</div><div class="score ${r.passed===r.total?'pass':'fail'}">${r.passed}/${r.total}</div><div class="mut">${r.passed===r.total?'gate passes':(r.total-r.passed)+' failing'}</div></div>`).join('');
+$('cmp').innerHTML='<tr><th>Question</th><th>Answer key</th>'+D.runs.map(r=>`<th>${r.key}</th>`).join('')+'</tr>'+D.questions.map((q,i)=>`<tr><td>${q.id}. ${q.text}</td><td>${q.kind==='refuse'?'Says it can\'t':fmt(D.expected[q.id],q)}</td>`+D.runs.map(r=>{const x=r.results[i];return `<td class="${x.pass?'p':'f'}">${q.kind==='refuse'?(x.pass?'Says it can\'t':'Made up a number'):fmt(x.got,q)}</td>`}).join('')+'</tr>').join('');
+$('v2rules').textContent=D.runs[1].text.split('```rules')[1].split('```')[0].trim()+'\n\n(plain-language rules:)\n- leave cancelled/diverted out of denominators\n- fill blank delays with 0';
+const v2=D.runs[1].results;$('why').innerHTML=v2.filter(x=>!x.pass).map(x=>`<li><b>${x.id}</b>: ${x.question} <br><span class="mut">key ${x.expected}, v2 said ${x.got}${x.id==='Q3'?' (over 100%, impossible)':''}</span></li>`).join('')+'<li style="margin-top:6px" class="mut">Passing by luck: Q2 and Q5, which these rules don\'t touch.</li>';
+function draw(){const k=[$('s_den').value,$('s_bl').value,$('s_dl').value].join('|'),g=D.grid[k];
+$('grid').innerHTML='<tr><th>Question</th><th>Answer key</th><th>This reading</th></tr>'+D.questions.filter(q=>q.kind!=='refuse').map(q=>{const ok=String(g[q.id])===String(D.expected[q.id])||(typeof g[q.id]==='number'&&Math.abs(g[q.id]-D.expected[q.id])<=.05);return `<tr><td>${q.id}. ${q.text}</td><td>${fmt(D.expected[q.id],q)}</td><td class="${ok?'p':'f'}">${fmt(g[q.id],q)}</td></tr>`}).join('')}
+['s_den','s_bl','s_dl'].forEach(i=>$(i).onchange=draw);draw();
+const T=D.tour;$('days').innerHTML='<tr><th>Day</th><th>Flights</th><th>Cancelled</th><th>On time</th></tr>'+T.byDay.map(d=>`<tr><td>${d.day}</td><td>${d.flights}</td><td>${d.cancelled}</td><td>${d.ontime}%</td></tr>`).join('');
+$('ordnote').textContent=`Saturday is a made-up storm at ORD: ${T.ordSat.cancelled} of ${T.ordSat.flights} flights leaving ORD cancelled. ${T.cancelled} cancelled and ${T.diverted} diverted in all, out of ${T.total}.`;
+$('air').innerHTML=T.byAirline.map(a=>`<div style="display:grid;grid-template-columns:120px 1fr 50px;gap:8px;align-items:center;margin:5px 0"><span>${a.name}</span><div class="bar"><i style="width:${a.ontime}%"></i></div><span>${a.ontime}%</span></div>`).join('');
+$('sample').innerHTML='<tr>'+['flight_id','day','airline','origin','dest','dep_delay','arr_delay','cancelled','diverted'].map(h=>`<th>${h}</th>`).join('')+'</tr>'+T.sample.map(r=>'<tr>'+['flight_id','day','airline','origin','dest','dep_delay','arr_delay','cancelled','diverted'].map(h=>`<td>${r[h]===null?'<i class="mut">blank</i>':r[h]}</td>`).join('')+'</tr>').join('');
+</script></body></html>
